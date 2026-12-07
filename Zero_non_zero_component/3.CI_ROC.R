@@ -241,7 +241,7 @@ for(fold in 1:10){
   pr_snp<-c(pr_snp,round(as.numeric(pr_sn$auc.integral),3))
   }
 AUC_per_fold<-data.frame(Fold=1:10,AUCROC.Clinical=rocs_clinical,AUCROC.SNP=rocs_snp,AUCPR.Clinical=pr_clinical,AUCPR.SNP=pr_snp)
-save(AUC_per_fold,file='./Zero_non_zero_component/Results/AUC_per_fold.Rda')
+#save(AUC_per_fold,file='./Zero_non_zero_component/Results/AUC_per_fold.Rda')
 #libraries
 library(PRROC)
 
@@ -301,6 +301,47 @@ list(
 
 
 
+############ ΔAUC 95% CI #############
 
 
+y <- test_all
+p_snp <- probs_snp
+p_clinical <- probs_clinical
+stopifnot(
+  length(y) == length(p_snp),
+  length(y) == length(p_clinical),
+  all(y %in% c(0, 1)),
+  all(is.finite(p_snp)),
+  all(is.finite(p_clinical))
+)
 
+controls <- which(y == 0)
+cases <- which(y == 1)
+stopifnot(length(controls) > 0, length(cases) > 0)
+
+# Assumes higher scores indicate a greater probability of y = 1.
+get_auc <- function(outcome, score) {
+  as.numeric(pROC::auc(pROC::roc(
+    outcome, score, levels = c(0, 1), direction = "<", quiet = TRUE
+  )))
+}
+
+auc_snp <- get_auc(y, p_snp)
+auc_clinical <- get_auc(y, p_clinical)
+
+set.seed(123)
+delta_boot <- replicate(2000, {
+  idx <- c(
+    controls[sample.int(length(controls), replace = TRUE)],
+    cases[sample.int(length(cases), replace = TRUE)]
+  )
+  
+  get_auc(y[idx], p_snp[idx]) - get_auc(y[idx], p_clinical[idx])
+})
+
+r<-list(
+  AUC_Model_A_clinical = auc_clinical,
+  AUC_Model_B_clinical_plus_SNPs = auc_snp,
+  delta_AUC = auc_snp - auc_clinical,
+  bootstrap_95_CI = quantile(delta_boot, c(0.025, 0.975))
+)
