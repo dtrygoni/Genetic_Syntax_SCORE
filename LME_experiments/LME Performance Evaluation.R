@@ -13,13 +13,36 @@ library(ggExtra)
 # -------------------------------------------------------------------------
 # Model specification and comparison
 # -------------------------------------------------------------------------
-load('./Count_part.Rda')
+load("C:/Users/dtryg/Desktop/GESS_experiments_code/Count_part.Rda")
+#res$Risk<-factor(res$Risk)
+res$AE.Clinical<-abs(res$Clinical.Predicted-res$Target)
+res$AE.SNP<-abs(res$SNP.Predicted-res$Target)
+res$Risk<-ifelse(res$Target<23,"Low SYNTAX score risk","High SYNTAX score risk")
+res$ID<-1:615
+res$Risk<-factor(res$Risk)
+#load("C:/Users/dtryg/Downloads/Full_model_results.Rda")
+#res_df<-res
 # Fit the reduced (main-effects) model using maximum likelihood (ML).
 # Fixed effects include Model, Risk, and Fold.
 # A participant-level random intercept (1 | ID) accounts for the
 # paired observations obtained by evaluating both predictive models
 # on the same participant.
 # The outcome is the square root of the absolute error (AE).
+library(tidyr)
+library(dplyr)
+res_df <- res |>
+  select(ID, Fold, Risk, AE.Clinical, AE.SNP) |>
+  pivot_longer(
+    cols = c(AE.Clinical, AE.SNP),
+    names_to = "Model",
+    names_prefix = "AE.",
+    values_to = "AE"
+  ) |>
+  mutate(
+    Model = factor(Model, levels = c("Clinical", "SNP")),
+    Risk = factor(Risk),
+    Fold = factor(Fold)
+  )
 
 model_reduced <- lmer(sqrt(AE) ~ Model+Risk  + Fold + (1|ID), data = res_df,
                       REML=FALSE)
@@ -232,9 +255,16 @@ mm_df <- as.data.frame(emm_original)
 
 # Assign descriptive labels to the risk strata and predictive models.
 
-mm_df$Risk <- factor (mm_df$Risk,labels=c("Low complexity stratum", "Intermediate/High complexity stratum"))
+mm_df$Risk <- factor (mm_df$Risk,labels=c("Intermediate/High complexity stratum","Low complexity stratum"))
 mm_df$Model <- factor(mm_df$Model, labels = c("Clinical", "Clinical+SNPs"))
-
+mm_df$Risk <- factor(
+  mm_df$Risk,
+  levels = c(
+    
+    "Low complexity stratum",
+    "Intermediate/High complexity stratum"
+  )
+)
 # -------------------------------------------------------------------------
 # Graphical presentation of estimated marginal means
 # -------------------------------------------------------------------------
@@ -265,9 +295,15 @@ EMM_stratum <- ggplot(mm_df, aes(x = Model, y = response)) +
         axis.title.x = element_text(face="bold", color="black", size=24),
         axis.title.y = element_text(face="bold", color="black", size=24),
         plot.title = element_text(face="bold", color="black", size=22, hjust = 0.5))+
-  labs(y = "Estimated Marginal Means for AE", x = "Model")
+  labs(y = "Back-transformed EMMs for AE", x = "Model")
 
 
+
+library(tidyverse)
+setwd('C:/Users/dtryg/Desktop')
+tiff('Fig3.jpeg',units="in",width=15,height=6,res=300)
+EMM_stratum
+dev.off()
 # The same code can also be applied to the end-to-end performance evaluation.
 # In this case, the Risk factor should include all three SYNTAX score
 # complexity strata (Zero SYNTAX score, Low complexity, and Intermediate/High complexity),
